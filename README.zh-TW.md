@@ -4,6 +4,8 @@
 
 一個專為科學繪圖設計的 Antigravity Skill 與輕量 CLI 工具，可針對 **Python**（`matplotlib`/`PIL`）與 **R**（`ggplot2`/`ggsave`/基礎繪圖）產出的 `.png` / `.jpg` / `.jpeg` 圖片，**無損寫入、秒速讀取、批次掃描與公開前清除**可重現溯源資訊（原始腳本路徑、輸入資料檔、Git Commit、AI 對話 ID）。
 
+![figure-provenance concept](./assets/concept_tree.jpg)
+
 ## 為什麼需要這個工具？
 
 過了幾天或幾週後，當你把一張科學結果圖交給 AI Coding Agent（「幫我改一下這張圖」或「打包這張圖的程式」）時，AI 往往要翻找整個專案資料夾才能確認是哪支 `.py` / `.R` 腳本、用了哪個版本的資料檔，以及當初是在哪個對話裡畫的。
