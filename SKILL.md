@@ -28,7 +28,7 @@ python "SKILL_DIR/scripts/fig_provenance.py" scan "OUTPUT_DIR"   # batch overvie
 
 ### 2. Stamp on Save (Python / R / CLI)
 `ANTIGRAVITY_CONVERSATION_ID` is captured automatically.
-- **CLI** (repeat `--input` as needed; optionally add **either** `--footer` for a 22px bottom label **or** `--preview-copy` to keep the original clean and save a `*_tagged` copy):
+- **CLI** (repeat `--input` as needed):
   ```powershell
   python "SKILL_DIR/scripts/fig_provenance.py" stamp "OUTPUT_IMAGE" --script "SCRIPT_PATH" --input "DATA_FILE" --notes "Brief note"
   ```
@@ -56,7 +56,7 @@ Verify afterward with `read` (should report no provenance found).
 
 ## Troubleshooting
 - **`No module named 'PIL'`**: Run `pip install pillow` or use an environment with Pillow.
-- **`No provenance metadata found`**: Image is legacy or was pasted via clipboard/screenshot (strips EXIF/PNG chunks). Request the disk path; use `--preview-copy` for web chat pasting.
+- **`No provenance metadata found`**: Image is legacy or was pasted via clipboard/screenshot (which strips EXIF/PNG chunks). Request the original disk file path instead.
 - **`JPEG segment payload too large`**: Exceeds 65,500-byte limit; pass a directory/manifest instead of hundreds of `--input` paths, and keep `--notes` brief.
 - **Blank in Windows Explorer Details**: Re-run `stamp` with the current script to write standard Adobe XMP (PNG) and Windows `XP*` EXIF (JPG).
 

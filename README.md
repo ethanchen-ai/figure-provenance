@@ -13,7 +13,6 @@ When sharing a generated scientific plot with an AI coding agent weeks later ("m
 `figure-provenance` solves this by embedding structured provenance directly inside the figure file:
 - **Lossless PNG**: Writes machine-readable JSON (`iTXt`) + standard **Adobe XMP** (visible directly in Windows File Explorer *Properties → Details*).
 - **Lossless JPG / JPEG**: Performs **marker-level APP1 (EXIF) + COM injection** with **zero pixel re-compression** (~1–2 KB overhead) and Windows-visible `XPTitle`/`XPSubject`/`XPAuthor`/`XPComment`/`Software` tags.
-- **Optional Visual Footer (`--footer` / `--preview-copy`)**: Adds a tiny 22px footer strip so Vision LLMs can OCR the source even when pasted via clipboard or uploaded to web chat UIs that strip EXIF.
 - **Safe & Privacy-Aware**: Atomic writes (`tempfile` + `os.replace`), automatic secret redaction in `--cmd`, XML sanitization, and a lossless `strip` command to scrub local paths before journal submission or public sharing.
 
 ## Installation
@@ -34,7 +33,6 @@ python scripts/fig_provenance.py stamp output/plot.png \
   --input data/measurements.xlsx \
   --notes "Main comparison plot"
 ```
-- Add `--preview-copy` to keep the original image 100% clean while saving a `*_tagged` copy with a readable bottom footer.
 
 ### 2. Read provenance back (< 0.5s)
 ```bash

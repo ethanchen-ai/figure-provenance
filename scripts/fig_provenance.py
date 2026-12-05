@@ -11,7 +11,7 @@ Key properties:
   - Automatic secret redaction in --cmd and strict segment-size / XML control-char validation.
 
 Usage:
-  python fig_provenance.py stamp <image_path> --script <script_path> [--input <file> ...] [--conv <id>] [--cmd <cmd>] [--notes <text>] [--footer] [--preview-copy]
+  python fig_provenance.py stamp <image_path> --script <script_path> [--input <file> ...] [--conv <id>] [--cmd <cmd>] [--notes <text>]
   python fig_provenance.py read <image_path> [--json]
   python fig_provenance.py scan <directory> [--json]
   python fig_provenance.py strip <image_or_directory>
@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape as xml_escape
 
-from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
+from PIL import Image, PngImagePlugin
 
 PROVENANCE_KEY = "figure_provenance"
 XMP_PNG_KEY = "XML:com.adobe.xmp"
@@ -309,38 +309,6 @@ def _atomic_save_pil(img: Image.Image, target_path: Path, **save_kwargs: Any) ->
         raise
 
 
-def _append_footer(img: Image.Image, payload: Dict[str, Any]) -> Image.Image:
-    parts = []
-    if payload.get("script"):
-        p = Path(payload["script"])
-        short_script = str(Path(*p.parts[-3:])) if len(p.parts) >= 3 else str(p)
-        parts.append(f"src: {short_script}")
-    if payload.get("inputs"):
-        in_names = ", ".join(Path(x).name for x in payload["inputs"][:2])
-        if len(payload["inputs"]) > 2:
-            in_names += f" (+{len(payload['inputs']) - 2})"
-        parts.append(f"in: {in_names}")
-    if payload.get("conversation_id"):
-        parts.append(f"conv: {payload['conversation_id'][:8]}")
-    if payload.get("git_commit"):
-        parts.append(f"git: {payload['git_commit']}")
-    parts.append(payload.get("created_at", "")[:10])
-    footer_text = " | ".join(parts)
-
-    font = ImageFont.load_default()
-    bar_h = 22
-    mode = "RGB" if img.mode not in ("RGB", "RGBA") else img.mode
-    bg = (245, 245, 245, 255) if mode == "RGBA" else (245, 245, 245)
-    fg = (60, 60, 60, 255) if mode == "RGBA" else (60, 60, 60)
-
-    src = img.convert(mode)
-    canvas = Image.new(mode, (src.width, src.height + bar_h), bg)
-    canvas.paste(src, (0, 0))
-    draw = ImageDraw.Draw(canvas)
-    draw.text((8, src.height + 5), footer_text, fill=fg, font=font)
-    return canvas
-
-
 def _save_png_with_metadata(img: Image.Image, target_path: Path, payload: Dict[str, Any], orig_info: Dict[str, Any]) -> None:
     json_str = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     pnginfo = PngImagePlugin.PngInfo()
@@ -364,8 +332,6 @@ def stamp_image(
     cmd: Optional[str] = None,
     notes: Optional[str] = None,
     cwd: Optional[str] = None,
-    footer: bool = False,
-    preview_copy: bool = False,
 ) -> Dict[str, Any]:
     path = Path(image_path)
     if not path.exists():
@@ -384,46 +350,12 @@ def stamp_image(
         orig_info = dict(im.info)
         base_exif = im.getexif()
 
-        if ext == ".png":
-            if preview_copy:
-                _save_png_with_metadata(im, path, payload, orig_info)
-                tagged_path = path.with_name(f"{path.stem}_tagged{path.suffix}")
-                _save_png_with_metadata(_append_footer(im, payload), tagged_path, payload, orig_info)
-                payload["_preview_copy"] = str(tagged_path)
-            else:
-                out_img = _append_footer(im, payload) if footer else im
-                _save_png_with_metadata(out_img, path, payload, orig_info)
-        else:
-            exif_bytes = _build_exif_bytes(base_exif, payload, json_str)
-            if preview_copy:
-                # Original JPG: 100% lossless marker-level injection (zero re-compression)
-                _inject_jpeg_lossless(path, exif_bytes, com_bytes)
-                tagged_path = path.with_name(f"{path.stem}_tagged{path.suffix}")
-                tagged_img = _append_footer(im, payload).convert("RGB")
-                _atomic_save_pil(
-                    tagged_img,
-                    tagged_path,
-                    format="JPEG",
-                    exif=exif_bytes,
-                    comment=com_bytes,
-                    quality=95,
-                    subsampling=0,
-                )
-                payload["_preview_copy"] = str(tagged_path)
-            elif footer:
-                out_img = _append_footer(im, payload).convert("RGB")
-                _atomic_save_pil(
-                    out_img,
-                    path,
-                    format="JPEG",
-                    exif=exif_bytes,
-                    comment=com_bytes,
-                    quality=95,
-                    subsampling=0,
-                )
-            else:
-                # Default JPG: 100% lossless marker-level injection (zero re-compression)
-                _inject_jpeg_lossless(path, exif_bytes, com_bytes)
+    if ext == ".png":
+        _save_png_with_metadata(im, path, payload, orig_info)
+    else:
+        exif_bytes = _build_exif_bytes(base_exif, payload, json_str)
+        # Lossless marker-level injection (zero re-compression)
+        _inject_jpeg_lossless(path, exif_bytes, com_bytes)
 
     return payload
 
@@ -553,12 +485,6 @@ def main() -> int:
     p_stamp.add_argument("--cmd", help="Command line used to generate the image (secrets auto-redacted).")
     p_stamp.add_argument("--notes", "-n", help="Short note about this figure.")
     p_stamp.add_argument("--cwd", help="Working directory when generated.")
-    p_stamp.add_argument("--footer", action="store_true", help="Append a small readable footer bar to the image.")
-    p_stamp.add_argument(
-        "--preview-copy",
-        action="store_true",
-        help="Keep original image clean (lossless metadata only) and also save a *_tagged copy with a visual footer.",
-    )
 
     p_read = sub.add_parser("read", help="Read provenance metadata from a PNG or JPG image.")
     p_read.add_argument("image", help="Path to the image.")
@@ -582,8 +508,6 @@ def main() -> int:
             cmd=args.cmd,
             notes=args.notes,
             cwd=args.cwd,
-            footer=args.footer,
-            preview_copy=args.preview_copy,
         )
         print(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
