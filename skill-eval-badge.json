@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "label": "Token Savings",
-  "message": "⚠ -4.6% · Degraded 4/6",
-  "color": "ea580c",
+  "message": "-30.6% · Pass 6/6",
+  "color": "16a34a",
   "labelColor": "0f172a",
-  "logoSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#fb923c\"><path d=\"M12 2L1 21h22L12 2zm1 14h-2v-2h2v2zm0-4h-2V8h2v4z\"/></svg>",
+  "logoSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#38bdf8\"><path d=\"M13 2L3 14h7l-1 8 10-12h-7l1-8z\"/></svg>",
   "cacheSeconds": 300
 }
