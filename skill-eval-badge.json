@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "label": "Token Savings",
+  "message": "⚠ -4.6% · Degraded 4/6",
+  "color": "ea580c",
+  "labelColor": "0f172a",
+  "logoSvg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"#fb923c\"><path d=\"M12 2L1 21h22L12 2zm1 14h-2v-2h2v2zm0-4h-2V8h2v4z\"/></svg>",
+  "cacheSeconds": 300
+}
