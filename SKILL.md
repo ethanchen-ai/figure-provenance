@@ -12,7 +12,7 @@ metadata:
 
 # Figure Provenance
 
-CLI tool: [`scripts/fig_provenance.py`](./scripts/fig_provenance.py) (`SKILL_DIR` = this skill's directory).
+CLI tool: [`scripts/fig_provenance.py`](./scripts/fig_provenance.py) (`SKILL_DIR` = this skill's directory). All CLI flags and behaviors are documented below—do **not** read `scripts/fig_provenance.py` unless troubleshooting an actual script failure.
 Supports **PNG** (`iTXt` JSON + Windows-visible Adobe XMP) and **JPG/JPEG** (lossless marker-level EXIF/COM, zero re-compression, ~1–2 KB) with atomic writes.
 
 ## Workflows
@@ -20,11 +20,11 @@ Supports **PNG** (`iTXt` JSON + Windows-visible Adobe XMP) and **JPG/JPEG** (los
 ### 1. Read First (Trace Back an Image)
 Run before searching folders when given an image path:
 ```powershell
-python "SKILL_DIR/scripts/fig_provenance.py" read "IMAGE_PATH"
-python "SKILL_DIR/scripts/fig_provenance.py" scan "OUTPUT_DIR"   # batch overview
+python "SKILL_DIR/scripts/fig_provenance.py" read "IMAGE_PATH" --json
+python "SKILL_DIR/scripts/fig_provenance.py" scan "OUTPUT_DIR" --json   # batch overview
 ```
-- Jump directly to `script`, `inputs`, and `conversation_id` (`transcript_hint`).
-- If no metadata exists (legacy/pasted screenshot), fall back to repo search and `stamp` after regenerating.
+- `--json` prints the embedded JSON object directly to stdout (containing fields such as `script`, `inputs` in original order, `conversation_id`, `cwd`, `created_at`). Omit `--json` for human-readable output with `transcript_hint`.
+- For an image without provenance, `read --json` prints `null` and exits with code 0. Human-readable `read` prints `[No provenance metadata found ...]` and exits with code 1. For an untracked original, fall back to repo search and `stamp` after regenerating.
 
 ### 2. Stamp on Save (Python / R / CLI)
 `ANTIGRAVITY_CONVERSATION_ID` is captured automatically.
@@ -48,11 +48,13 @@ python "SKILL_DIR/scripts/fig_provenance.py" scan "OUTPUT_DIR"   # batch overvie
   ```
 
 ### 3. Strip Before Publishing
-Losslessly remove all local paths, conversation IDs, XMP, and EXIF provenance tags:
+Losslessly remove all provenance metadata (`figure_provenance`, `XML:com.adobe.xmp`, `source_script`, `conversation_id` on PNG; provenance `EXIF`/`COM` on JPG) while **preserving** identical RGBA pixels and non-provenance PNG text chunks (such as `License`):
 ```powershell
-python "SKILL_DIR/scripts/fig_provenance.py" strip "IMAGE_OR_DIR"
+python "SKILL_DIR/scripts/fig_provenance.py" strip "SOURCE_IMAGE" --out "PUBLIC_IMAGE"   # keeps source untouched byte-for-byte
+python "SKILL_DIR/scripts/fig_provenance.py" strip "IMAGE_OR_DIR"                        # in-place strip
 ```
-Verify afterward with `read` (should report no provenance found).
+- Give `--out` a file path distinct from the source. The command publishes the copy after cleaning succeeds.
+- To verify a public copy in a script, run `read "PUBLIC_IMAGE" --json` and check for both exit code 0 and a JSON value of `null`.
 
 ## Troubleshooting
 - **`No module named 'PIL'`**: Run `pip install pillow` or use an environment with Pillow.

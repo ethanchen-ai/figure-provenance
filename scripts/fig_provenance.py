@@ -14,7 +14,7 @@ Usage:
   python fig_provenance.py stamp <image_path> --script <script_path> [--input <file> ...] [--conv <id>] [--cmd <cmd>] [--notes <text>]
   python fig_provenance.py read <image_path> [--json]
   python fig_provenance.py scan <directory> [--json]
-  python fig_provenance.py strip <image_or_directory>
+  python fig_provenance.py strip <image_or_directory> [--out <output_image>]
 """
 
 import argparse
@@ -22,12 +22,14 @@ import datetime
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 from xml.sax.saxutils import escape as xml_escape
 
 from PIL import Image, PngImagePlugin
@@ -241,9 +243,9 @@ def _pack_jpeg_segment(marker: int, body: bytes) -> bytes:
     return b"\xff" + bytes([marker]) + struct.pack(">H", len(body) + 2) + body
 
 
-def _inject_jpeg_lossless(target_path: Path, exif_bytes: Optional[bytes], com_bytes: Optional[bytes]) -> None:
+def _inject_jpeg_lossless(source: Path, dest: Path, exif_bytes: Optional[bytes], com_bytes: Optional[bytes]) -> None:
     """Losslessly inject or replace EXIF APP1 and FIG_PROVENANCE COM segments without re-encoding pixels."""
-    raw = target_path.read_bytes()
+    raw = source.read_bytes()
     segments, tail = _parse_jpeg_segments(raw)
 
     # Filter out old Exif APP1 (when replacing/stripping) and old FIG_PROVENANCE COM segments
@@ -276,7 +278,7 @@ def _inject_jpeg_lossless(target_path: Path, exif_bytes: Optional[bytes], com_by
             out_parts.append(_pack_jpeg_segment(marker, body))
     out_parts.append(tail)
 
-    _atomic_write_bytes(target_path, b"".join(out_parts))
+    _atomic_write_bytes(dest, b"".join(out_parts))
 
 
 def _atomic_write_bytes(target_path: Path, data: bytes) -> None:
@@ -295,11 +297,12 @@ def _atomic_write_bytes(target_path: Path, data: bytes) -> None:
         raise
 
 
-def _atomic_save_pil(img: Image.Image, target_path: Path, **save_kwargs: Any) -> None:
+@contextmanager
+def _staged_output(target_path: Path) -> Iterator[str]:
     fd, tmp_name = tempfile.mkstemp(prefix=".figprov_", suffix=target_path.suffix, dir=str(target_path.parent))
     os.close(fd)
     try:
-        img.save(tmp_name, **save_kwargs)
+        yield tmp_name
         os.replace(tmp_name, target_path)
     except Exception:
         try:
@@ -307,6 +310,16 @@ def _atomic_save_pil(img: Image.Image, target_path: Path, **save_kwargs: Any) ->
         except OSError:
             pass
         raise
+
+
+def _atomic_save_pil(img: Image.Image, target_path: Path, **save_kwargs: Any) -> None:
+    with _staged_output(target_path) as tmp_name:
+        img.save(tmp_name, **save_kwargs)
+
+
+def _atomic_copy(source: Path, dest: Path) -> None:
+    with _staged_output(dest) as tmp_name:
+        shutil.copy2(source, tmp_name)
 
 
 def _save_png_with_metadata(img: Image.Image, target_path: Path, payload: Dict[str, Any], orig_info: Dict[str, Any]) -> None:
@@ -355,16 +368,25 @@ def stamp_image(
     else:
         exif_bytes = _build_exif_bytes(base_exif, payload, json_str)
         # Lossless marker-level injection (zero re-compression)
-        _inject_jpeg_lossless(path, exif_bytes, com_bytes)
+        _inject_jpeg_lossless(path, path, exif_bytes, com_bytes)
 
     return payload
 
 
-def strip_provenance(target: str) -> List[str]:
+def strip_provenance(target: str, out_path: Optional[str] = None) -> List[str]:
     """Remove all figure-provenance metadata (and Windows XMP/EXIF provenance tags) before external sharing."""
     p = Path(target)
     if not p.exists():
         raise FileNotFoundError(f"Path not found: {p}")
+    output = Path(out_path) if out_path is not None else None
+    if output is not None:
+        if not p.is_file() or p.suffix.lower() not in (".png", ".jpg", ".jpeg"):
+            raise ValueError("--out requires a single PNG or JPEG source file.")
+        if output.is_dir():
+            raise ValueError("--out must name an output file, not a directory.")
+        if output.exists() and p.samefile(output):
+            raise ValueError("--out must be a different file from the source.")
+        output.parent.mkdir(parents=True, exist_ok=True)
 
     files = [p] if p.is_file() else [
         f for ext in ("*.png", "*.jpg", "*.jpeg") for f in sorted(p.rglob(ext))
@@ -372,6 +394,7 @@ def strip_provenance(target: str) -> List[str]:
     stripped: List[str] = []
 
     for f in files:
+        dest = output if output is not None else f
         ext = f.suffix.lower()
         if ext == ".png":
             with Image.open(f) as im:
@@ -385,8 +408,11 @@ def strip_provenance(target: str) -> List[str]:
                     if isinstance(k, str) and isinstance(v, str):
                         pnginfo.add_text(k, v)
                 if removed:
-                    _atomic_save_pil(im, f, format="PNG", pnginfo=pnginfo)
-                    stripped.append(str(f))
+                    _atomic_save_pil(im, dest, format="PNG", pnginfo=pnginfo)
+                    stripped.append(str(dest))
+                elif output is not None:
+                    _atomic_copy(f, dest)
+                    stripped.append(str(dest))
         elif ext in (".jpg", ".jpeg"):
             with Image.open(f) as im:
                 exif = im.getexif()
@@ -395,12 +421,15 @@ def strip_provenance(target: str) -> List[str]:
                     or any(tag in exif for tag in (EXIF_IMAGE_DESCRIPTION, EXIF_XP_TITLE, EXIF_XP_COMMENT, EXIF_XP_AUTHOR, EXIF_XP_SUBJECT))
                 )
                 if not had_prov:
+                    if output is not None:
+                        _atomic_copy(f, dest)
+                        stripped.append(str(dest))
                     continue
                 for tag in (EXIF_IMAGE_DESCRIPTION, EXIF_SOFTWARE, EXIF_XP_TITLE, EXIF_XP_COMMENT, EXIF_XP_AUTHOR, EXIF_XP_SUBJECT):
                     exif.pop(tag, None)
                 remaining_exif = exif.tobytes() if len(exif) > 0 else None
-            _inject_jpeg_lossless(f, remaining_exif, None)
-            stripped.append(str(f))
+            _inject_jpeg_lossless(f, dest, remaining_exif, None)
+            stripped.append(str(dest))
 
     return stripped
 
@@ -496,6 +525,7 @@ def main() -> int:
 
     p_strip = sub.add_parser("strip", help="Losslessly strip provenance metadata before external publication/sharing.")
     p_strip.add_argument("target", help="Image file or directory to strip.")
+    p_strip.add_argument("--out", "-o", help="Optional output file path (single-file target only; keeps original untouched).")
 
     args = parser.parse_args()
 
@@ -556,7 +586,10 @@ def main() -> int:
         return 0
 
     if args.action == "strip":
-        stripped = strip_provenance(args.target)
+        try:
+            stripped = strip_provenance(args.target, out_path=args.out)
+        except (OSError, ValueError) as exc:
+            p_strip.exit(1, f"strip: {exc}\n")
         print(f"Stripped provenance from {len(stripped)} file(s).")
         for s in stripped:
             print(f"  - {s}")
