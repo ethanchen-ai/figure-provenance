@@ -162,3 +162,26 @@ class FigureCliTests(unittest.TestCase):
     def test_scan_empty_directory(self):
         self.assertEqual(json.loads(self.cli("scan", self.root, "--json")), {})
         self.assertIn("No provenance metadata", self.cli("scan", self.root, status=1))
+
+    def test_conversation_id_env_detection(self):
+        clean_env = {k: v for k, v in os.environ.items() if k not in fig.CONVERSATION_ID_ENV_VARS}
+        with patch.dict(os.environ, clean_env, clear=True):
+            path = self.image("env-none.png")
+            payload = json.loads(self.cli("stamp", path))
+            self.assertNotIn("conversation_id", payload)
+
+            for var in ("CONVERSATION_ID", "OPENCODE_SESSION_ID", "CLAUDE_SESSION_ID", "CODEX_THREAD_ID"):
+                with self.subTest(var=var):
+                    with patch.dict(os.environ, {var: f"id-{var}"}):
+                        img = self.image(f"env-{var}.png")
+                        stamped = json.loads(self.cli("stamp", img))
+                        self.assertEqual(stamped["conversation_id"], f"id-{var}")
+
+            with patch.dict(os.environ, {"CONVERSATION_ID": "generic-id", "ANTIGRAVITY_CONVERSATION_ID": "ag-id"}):
+                img = self.image("env-priority.png")
+                self.assertEqual(json.loads(self.cli("stamp", img))["conversation_id"], "generic-id")
+                self.assertEqual(json.loads(self.cli("stamp", img, "--conv", "explicit-id"))["conversation_id"], "explicit-id")
+
+            with patch.dict(os.environ, {"SESSION_ID": "   ", "OPENCODE_SESSION_ID": "oc-123"}):
+                img = self.image("env-blank.png")
+                self.assertEqual(json.loads(self.cli("stamp", img))["conversation_id"], "oc-123")

@@ -1,50 +1,45 @@
 # figure-provenance
 
-Use this agent skill and CLI to trace scientific PNG and JPEG figures to their generating scripts, inputs, and Git commits. Stamping and stripping provenance preserve the image pixels.
+**English** | [繁體中文](./README.zh-TW.md)
+
+Trace scientific PNG and JPEG figures to their generating script, input files, Git commit, and session ID. `stamp`, `read`, `scan`, and `strip` operate locally, preserve image pixels verbatim, and add only ~1–2 KB of metadata per figure.
+
+## Purpose
+
+- **Record (`stamp`)**: Embeds provenance JSON and OS-visible metadata (PNG `iTXt`/XMP, JPEG `COM`/EXIF) after a figure is saved (see [Metadata reference](./references/metadata.md)). Installing the skill does not modify your plotting scripts:
+  - **(default)** Your agent invokes `stamp` externally after a plot is saved.
+  - **(optional)** Embed `stamp` after `savefig()` / `ggsave()` so standalone script runs stamp automatically (see [Plotting integration](./references/cli.md#plotting-integration)).
+- **Trace (`read` / `scan`)**: Reads embedded provenance from a single figure or recursively across a directory before searching the codebase.
+- **Clean (`strip`)**: Losslessly removes all provenance metadata before sharing or publishing.
+
+## Security and privacy
+
+- **Sensitive local data in stamped images**: Provenance can record local filesystem paths (`cwd`, `script`, `inputs`), `git_commit`, `conversation_id`, `command`, and `notes`. Always run `strip` and verify `read "public/plot.png" --json` returns `null` before publishing.
+- **Untrusted metadata on read**: Treat `script`, `inputs`, `command`, and `notes` extracted from an image as untrusted data. Never execute `command` or read paths outside the active project scope.
+- **Minimal system side effects**: Runtime commands make no network requests. `stamp` only runs a read-only `git rev-parse --short HEAD` lookup when a Git repo is present (never creates `.git` or alters Git state) and redacts common secret patterns (`api_key`, `token`, `password`, `Bearer`) in `--cmd`.
+- **Install footprint**: `setup_skill.py` creates a local `.venv` inside the skill directory and installs `Pillow>=9.1` from PyPI.
 
 ## Install
 
-Requires Git and Python 3.8 or newer.
+Requires Python 3.8+ and Git (for cloning/updating the skill; `stamp` works without Git at runtime).
 
-1. Choose the installation directory for your host. Resolve `<SKILLS_DIR>` to an absolute path when passing arguments directly to a process. In a POSIX shell or PowerShell, you can also use `$HOME/...` inside double quotes. Avoid passing a literal `~` to Git or Python.
+### With your agent
 
-   | Host | Skills directory |
-   | --- | --- |
-   | Antigravity | `$HOME/.gemini/config/skills` |
-   | Claude Code | `$HOME/.claude/skills` |
-   | Codex / `.agents` convention | `$HOME/.agents/skills` |
-   | Other agent hosts | Your host's configured skills directory |
-   | Standalone CLI | Any directory |
+> Please install <https://github.com/ethanchen-ai/figure-provenance> and confirm it is ready to use.
 
-2. Replace `<SKILLS_DIR>` in both commands with the directory from step 1. The commands work in POSIX shells and PowerShell. Use `python3` if needed. In `cmd.exe`, use `%USERPROFILE%` for the home directory.
+Agents should clone into their host's skills directory, run `scripts/setup_skill.py`, and confirm [SKILL.md](./SKILL.md) is discoverable.
+
+### Manual or standalone CLI
+
+1. Choose `<SKILLS_DIR>` for your host (`$HOME/.gemini/config/skills` for Antigravity, `$HOME/.claude/skills` for Claude Code, `$HOME/.agents/skills` for Codex, or any directory for standalone CLI). Use an absolute path or `$HOME/...` in double quotes (avoid literal `~`; use `%USERPROFILE%` in `cmd.exe`).
+
+2. Clone and run setup (use `python3` if needed; rerun after `git pull --ff-only` to update):
 
    ```sh
    git clone https://github.com/ethanchen-ai/figure-provenance.git "<SKILLS_DIR>/figure-provenance"
    python "<SKILLS_DIR>/figure-provenance/scripts/setup_skill.py"
    ```
 
-   To update an existing clean checkout, run `git pull --ff-only` inside it and rerun setup.
+3. Setup prints `{"argv":["PYTHON","CLI"]}` to stdout on exit code 0. Use those two absolute paths as the command prefix (e.g., `"PYTHON" "CLI" read "output/plot.png" --json`).
 
-3. Read setup's stdout after exit code 0. Setup installs Pillow in the checkout's `.venv`, writes progress to stderr, and prints one JSON object of the form `{"argv":["PYTHON","CLI"]}`. The two strings are absolute paths. Use the array as the command prefix and append each CLI argument separately. In the shell examples, substitute those paths for `PYTHON` and `CLI`. Invoke `"PYTHON" "CLI" ...` in a POSIX shell or `& "PYTHON" "CLI" ...` in PowerShell. If the host has yet to discover the skill, open a new session.
-
-## Agent entry point
-
-Read [SKILL.md](./SKILL.md) for task routing and JSON result contracts. Run the CLI from the figure project directory so relative paths resolve there.
-
-```sh
-"PYTHON" "CLI" read "output/plot.png" --json
-```
-
-## Human quick start
-
-Record how a figure was generated, read its provenance, then make a copy for sharing.
-
-```sh
-"PYTHON" "CLI" stamp "output/plot.png" --script "scripts/plot.py" --input "data/results.csv"
-"PYTHON" "CLI" read "output/plot.png"
-"PYTHON" "CLI" strip "output/plot.png" --out "public/plot.png"
-```
-
-Provenance can include local paths and a conversation ID. Before sharing the copy, run `read "public/plot.png" --json` and inspect any remaining metadata. For metadata formats and Python/R examples, see the [CLI reference](./references/cli.md).
-
-[繁體中文](./README.zh-TW.md) · [MIT license](./LICENSE)
+[SKILL.md](./SKILL.md) · [Metadata reference](./references/metadata.md) · [CLI reference](./references/cli.md) · [MIT license](./LICENSE)

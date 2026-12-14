@@ -82,6 +82,31 @@ def get_git_commit(cwd: Optional[str] = None) -> Optional[str]:
         return None
 
 
+CONVERSATION_ID_ENV_VARS = (
+    "CONVERSATION_ID",
+    "SESSION_ID",
+    "AGENT_SESSION_ID",
+    "ANTIGRAVITY_CONVERSATION_ID",
+    "OPENCODE_SESSION_ID",
+    "CLAUDE_SESSION_ID",
+    "CODEX_THREAD_ID",
+    "CODEX_SESSION_ID",
+    "GEMINI_SESSION_ID",
+    "CURSOR_SESSION_ID",
+)
+
+
+def detect_conversation_id(conv: Optional[str] = None) -> Optional[str]:
+    """Return an explicit conversation ID or the first non-empty known env var."""
+    if conv and conv.strip():
+        return conv.strip()
+    for var in CONVERSATION_ID_ENV_VARS:
+        val = os.environ.get(var, "").strip()
+        if val:
+            return val
+    return None
+
+
 def build_payload(
     script: Optional[str] = None,
     inputs: Optional[List[str]] = None,
@@ -93,7 +118,7 @@ def build_payload(
     resolved_cwd = str(Path(cwd).resolve()) if cwd else os.getcwd()
     resolved_script = str(Path(script).resolve()) if script else None
     resolved_inputs = [str(Path(p).resolve()) if Path(p).exists() else p for p in (inputs or [])]
-    conv_id = conv or os.environ.get("ANTIGRAVITY_CONVERSATION_ID") or None
+    conv_id = detect_conversation_id(conv)
     git_commit = get_git_commit(
         str(Path(resolved_script).parent) if resolved_script and Path(resolved_script).exists() else resolved_cwd
     )
@@ -545,7 +570,14 @@ def main() -> int:
     p_stamp.add_argument("image", help="Path to the output PNG or JPG image.")
     p_stamp.add_argument("--script", "-s", help="Path to the generating script (.py, .R, .jl, etc.).")
     p_stamp.add_argument("--input", "-i", action="append", default=[], help="Input data file path (repeatable).")
-    p_stamp.add_argument("--conv", "-c", help="Conversation ID (defaults to ANTIGRAVITY_CONVERSATION_ID if set).")
+    p_stamp.add_argument(
+        "--conv",
+        "-c",
+        help=(
+            "Conversation or session ID (auto-detected from CONVERSATION_ID, SESSION_ID, "
+            "ANTIGRAVITY_CONVERSATION_ID, OPENCODE_SESSION_ID, and other supported agent env vars when set)."
+        ),
+    )
     p_stamp.add_argument("--cmd", help="Command line used to generate the image (secrets auto-redacted).")
     p_stamp.add_argument("--notes", "-n", help="Short note about this figure.")
     p_stamp.add_argument("--cwd", help="Working directory when generated.")
