@@ -1,49 +1,43 @@
 # figure-provenance
 
-An agent skill and CLI for embedding, reading, scanning, and removing reproducibility metadata in scientific PNG and JPEG figures without changing their pixels.
+Use this agent skill and CLI to trace scientific PNG and JPEG figures to their generating scripts, inputs, and Git commits. Stamping and stripping provenance preserve the image pixels.
 
 ## Install
 
-Requires Git and Python 3.8 or newer. Choose the parent directory for your host and clone the repository as a folder named `figure-provenance`.
+Requires Git and Python 3.8 or newer.
 
-| Host | Per-user skills directory |
-| --- | --- |
-| Codex | `~/.agents/skills` |
-| Claude Code | `~/.claude/skills` |
-| Antigravity | `~/.gemini/config/skills` |
-| Standalone CLI | Any directory |
+1. Choose the installation directory for your host. Resolve `<SKILLS_DIR>` to an absolute path when passing arguments directly to a process. In a POSIX shell or PowerShell, you can also use `$HOME/...` inside double quotes. Avoid passing a literal `~` to Git or Python.
 
-To install for Codex in a POSIX shell, run
+   | Host | Skills directory |
+   | --- | --- |
+   | Antigravity | `$HOME/.gemini/config/skills` |
+   | Claude Code | `$HOME/.claude/skills` |
+   | Codex / `.agents` convention | `$HOME/.agents/skills` |
+   | Other agent hosts | Your host's configured skills directory |
+   | Standalone CLI | Any directory |
 
-```sh
-git clone https://github.com/ethanchen-ai/figure-provenance.git ~/.agents/skills/figure-provenance
-python ~/.agents/skills/figure-provenance/scripts/setup_skill.py
-```
+2. Replace `<SKILLS_DIR>` in both commands with the directory from step 1. The commands work in POSIX shells and PowerShell. Use `python3` if needed. In `cmd.exe`, use `%USERPROFILE%` for the home directory.
 
-In Windows PowerShell, use `$HOME` so Python receives the expanded path.
+   ```sh
+   git clone https://github.com/ethanchen-ai/figure-provenance.git "<SKILLS_DIR>/figure-provenance"
+   python "<SKILLS_DIR>/figure-provenance/scripts/setup_skill.py"
+   ```
 
-```powershell
-git clone https://github.com/ethanchen-ai/figure-provenance.git "$HOME/.agents/skills/figure-provenance"
-python "$HOME/.agents/skills/figure-provenance/scripts/setup_skill.py"
-```
+   To update an existing clean checkout, run `git pull --ff-only` inside it and rerun setup.
 
-Use `python3` if that is the Python 3 executable on your system. For an existing checkout, run the setup command using its actual path. To update a clean checkout, run `git pull --ff-only` inside it and rerun setup.
-
-Setup installs Pillow in the checkout's `.venv`. On exit code 0, stdout contains one JSON object with an `argv` array. Its two strings are the absolute paths to the Python executable and the CLI script. Pass them as separate arguments, then append the operation and its arguments. Installation progress goes to stderr. If the host does not discover the skill, open a new session and check again.
+3. Read setup's stdout after exit code 0. Setup installs Pillow in the checkout's `.venv`, writes progress to stderr, and prints one JSON object of the form `{"argv":["PYTHON","CLI"]}`. The two strings are absolute paths. Use the array as the command prefix and append each CLI argument separately. In the shell examples, substitute those paths for `PYTHON` and `CLI`. Invoke `"PYTHON" "CLI" ...` in a POSIX shell or `& "PYTHON" "CLI" ...` in PowerShell. If the host has yet to discover the skill, open a new session.
 
 ## Agent entry point
 
-Read [SKILL.md](./SKILL.md) for task routing, JSON results, and how to verify a clean copy. Run the CLI from the figure project so relative paths resolve there. For shell usage, substitute the two paths from setup for `PYTHON` and `CLI`.
+Read [SKILL.md](./SKILL.md) for task routing and JSON result contracts. Run the CLI from the figure project directory so relative paths resolve there.
 
 ```sh
 "PYTHON" "CLI" read "output/plot.png" --json
 ```
 
-In PowerShell, invoke a quoted command using `& "PYTHON" "CLI" ...`.
-
 ## Human quick start
 
-A stamped figure carries the script path, input file paths, and Git commit when available. Use it to find the original plotting inputs when a figure returns for revision.
+Record how a figure was generated, read its provenance, then make a copy for sharing.
 
 ```sh
 "PYTHON" "CLI" stamp "output/plot.png" --script "scripts/plot.py" --input "data/results.csv"
@@ -51,6 +45,6 @@ A stamped figure carries the script path, input file paths, and Git commit when 
 "PYTHON" "CLI" strip "output/plot.png" --out "public/plot.png"
 ```
 
-The public copy removes figure provenance, which may include local paths and a conversation ID. See the [CLI reference](./references/cli.md) for metadata formats and Python/R integration.
+Provenance can include local paths and a conversation ID. Before sharing the copy, run `read "public/plot.png" --json` and inspect any remaining metadata. For metadata formats and Python/R examples, see the [CLI reference](./references/cli.md).
 
 [繁體中文](./README.zh-TW.md) · [MIT license](./LICENSE)
