@@ -322,12 +322,28 @@ def _atomic_copy(source: Path, dest: Path) -> None:
         shutil.copy2(source, tmp_name)
 
 
+def _add_png_text(pnginfo: PngImagePlugin.PngInfo, key: str, value: str) -> None:
+    try:
+        key.encode("latin-1")
+    except UnicodeEncodeError:
+        return  # Both tEXt and iTXt require Latin-1 keywords.
+    if isinstance(value, PngImagePlugin.iTXt):
+        pnginfo.add_itxt(key, value, lang=value.lang or "", tkey=value.tkey or "")
+        return
+    try:
+        value.encode("latin-1")
+    except UnicodeEncodeError:
+        pnginfo.add_itxt(key, value)
+    else:
+        pnginfo.add_text(key, value)
+
+
 def _save_png_with_metadata(img: Image.Image, target_path: Path, payload: Dict[str, Any], orig_info: Dict[str, Any]) -> None:
     json_str = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
     pnginfo = PngImagePlugin.PngInfo()
     for k, v in orig_info.items():
         if isinstance(k, str) and isinstance(v, str) and k not in (PROVENANCE_KEY, XMP_PNG_KEY, "source_script", "conversation_id"):
-            pnginfo.add_text(k, v)
+            _add_png_text(pnginfo, k, v)
     pnginfo.add_itxt(PROVENANCE_KEY, json_str)
     pnginfo.add_itxt(XMP_PNG_KEY, _build_xmp_packet(payload))
     if payload.get("script"):
@@ -386,6 +402,9 @@ def strip_provenance(target: str, out_path: Optional[str] = None) -> List[str]:
             raise ValueError("--out must name an output file, not a directory.")
         if output.exists() and p.samefile(output):
             raise ValueError("--out must be a different file from the source.")
+        allowed = (".png",) if p.suffix.lower() == ".png" else (".jpg", ".jpeg")
+        if output.suffix.lower() not in allowed:
+            raise ValueError("--out extension must match the source image format.")
         output.parent.mkdir(parents=True, exist_ok=True)
 
     files = [p] if p.is_file() else [
@@ -406,7 +425,7 @@ def strip_provenance(target: str, out_path: Optional[str] = None) -> List[str]:
                         removed = True
                         continue
                     if isinstance(k, str) and isinstance(v, str):
-                        pnginfo.add_text(k, v)
+                        _add_png_text(pnginfo, k, v)
                 if removed:
                     _atomic_save_pil(im, dest, format="PNG", pnginfo=pnginfo)
                     stripped.append(str(dest))
@@ -499,6 +518,22 @@ def read_provenance(image_path: str) -> Optional[Dict[str, Any]]:
     return None
 
 
+def _transcript_hint(cid: Any) -> Optional[Path]:
+    # The embedded ID must name a single local directory.
+    if not isinstance(cid, str) or not cid or cid in (".", "..") or re.search(r"[/\\:\x00-\x1f]", cid):
+        return None
+    base = Path.home() / ".gemini"
+    for host in ("antigravity", "antigravity-acp"):
+        brain = base / host / "brain" / cid
+        if brain.is_dir():
+            break
+    else:
+        if not os.environ.get("ANTIGRAVITY_CONVERSATION_ID"):
+            return None
+        brain = base / "antigravity" / "brain" / cid
+    return brain / ".system_generated" / "logs" / "transcript.jsonl"
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -510,7 +545,7 @@ def main() -> int:
     p_stamp.add_argument("image", help="Path to the output PNG or JPG image.")
     p_stamp.add_argument("--script", "-s", help="Path to the generating script (.py, .R, .jl, etc.).")
     p_stamp.add_argument("--input", "-i", action="append", default=[], help="Input data file path (repeatable).")
-    p_stamp.add_argument("--conv", "-c", help="Antigravity conversation ID (defaults to ANTIGRAVITY_CONVERSATION_ID).")
+    p_stamp.add_argument("--conv", "-c", help="Conversation ID (defaults to ANTIGRAVITY_CONVERSATION_ID if set).")
     p_stamp.add_argument("--cmd", help="Command line used to generate the image (secrets auto-redacted).")
     p_stamp.add_argument("--notes", "-n", help="Short note about this figure.")
     p_stamp.add_argument("--cwd", help="Working directory when generated.")
@@ -553,9 +588,8 @@ def main() -> int:
             print(f"Image: {args.image}")
             for k, v in data.items():
                 print(f"  {k}: {v}")
-            if data.get("conversation_id"):
-                cid = data["conversation_id"]
-                hint = Path.home() / ".gemini" / "antigravity" / "brain" / cid / ".system_generated" / "logs" / "transcript.jsonl"
+            hint = _transcript_hint(data.get("conversation_id"))
+            if hint is not None:
                 print(f"  transcript_hint: {hint}")
         return 0
 

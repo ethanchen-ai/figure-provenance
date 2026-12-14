@@ -6,9 +6,18 @@
 
 需要 Git 和 Python 3.8 以上版本。下方以 Codex 為例，其他 agent 的技能目錄見[安裝表](./README.md#install)。
 
+使用 POSIX shell 時，執行下列指令。
+
 ```sh
 git clone https://github.com/ethanchen-ai/figure-provenance.git ~/.agents/skills/figure-provenance
 python ~/.agents/skills/figure-provenance/scripts/setup_skill.py
+```
+
+使用 Windows PowerShell 時，請用 `$HOME`，讓 Python 收到展開後的路徑。
+
+```powershell
+git clone https://github.com/ethanchen-ai/figure-provenance.git "$HOME/.agents/skills/figure-provenance"
+python "$HOME/.agents/skills/figure-provenance/scripts/setup_skill.py"
 ```
 
 安裝程式會在 skill 目錄內建立 `.venv` 並安裝 Pillow。成功後輸出的 JSON 包含 `argv`，依序是 Python 執行檔與 CLI 腳本的絕對路徑。Agent 可依 [SKILL.md](./SKILL.md) 選擇操作。若 agent 尚未發現 skill，請開啟新工作階段後再確認。

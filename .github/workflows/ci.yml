@@ -1,0 +1,33 @@
+name: CLI tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Verify setup, CLI help, and tests
+        shell: python
+        run: |
+          import json
+          import subprocess
+          import sys
+
+          output = subprocess.check_output([sys.executable, "scripts/setup_skill.py"])
+          python, cli = json.loads(output)["argv"]
+          subprocess.run([python, cli, "--help"], check=True)
+          subprocess.run([python, "-m", "unittest", "discover", "-s", "tests", "-v"], check=True)
