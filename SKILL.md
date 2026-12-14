@@ -4,7 +4,7 @@ description: Trace scientific PNG or JPEG figures to their generating script, in
 license: MIT
 metadata:
   author: ethanchen-ai
-  version: "1.3.0"
+  version: "1.4.0"
   category: scientific-workflows
   tags: "provenance, matplotlib, ggplot2, reproducibility, metadata"
 ---
